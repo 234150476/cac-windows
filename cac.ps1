@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$CAC_VERSION = "1.0.29"
+$CAC_VERSION = "1.0.30"
 $SUPPORTED_CC = "2.1.322"
 
 $scriptDir = Split-Path $MyInvocation.MyCommand.Definition -Parent

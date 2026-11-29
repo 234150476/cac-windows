@@ -67,6 +67,24 @@ cac
 
 > **为什么必须通过 `claude` wrapper（或 cac 菜单）启动？** claude.exe 是 Bun 打包的单文件程序，内置了预编译的 JSC 字节码。默认情况下运行时直接执行字节码，**内嵌的 JS 源码根本不会被读取，补丁等于没打**。wrapper 启动时会设置 `BUN_JSC_useCodeCache=false`，强制 Bun 放弃字节码、回退到（已打补丁的）源码执行。代价是启动慢约 0.3 秒。直接双击或用绝对路径运行 claude.exe 不会带上这个变量，补丁不生效。
 
+## 在 t3code 等 SDK 工具里使用
+
+t3code 这类工具通过 Claude Agent SDK 直接启动 Claude 程序，不经过命令行，跑不了 `claude.cmd`。如果把它们指向真的 `claude.exe`，就会绕过 cac，补丁全部失效。
+
+cac 启动时会自动生成 `%USERPROFILE%\.cac\bin\cac-claude.exe`。它做的事和 `claude` wrapper 一样：读取当前环境、设置变量、同步 ID，然后启动真的 claude.exe。在这类工具里把 Claude 的程序路径（t3code 里叫 Binary path）设成它：
+
+```
+C:\Users\Administrator\.cac\bin\cac-claude.exe
+```
+
+（把用户名换成你自己的。）在 cac 里切换环境后，新开的会话会自动使用新身份。
+
+另外：
+
+- 不要在这类工具里点"更新 Claude"，它会重装 Claude，冲掉补丁。
+- t3code 自带使用统计，默认开启。设一个用户环境变量 `DO_NOT_TRACK=1` 可以关掉。
+- t3code 欢迎页上的 usage access 选项建议取消勾选。勾上后，它会用你的 Claude 凭据直接请求 Anthropic，这个请求不经过 cac。
+
 ## 致谢
 
 本项目基于 [cac](https://github.com/nmhjklnm/cac) 改造，原项目提供了完整的 macOS / Linux 支持。

@@ -3,6 +3,7 @@ $ErrorActionPreference = "Stop"
 
 $CAC_DIR = Join-Path $env:USERPROFILE ".cac"
 $ENVS_DIR = Join-Path $CAC_DIR "envs"
+$LIB_DIR = $PSScriptRoot
 
 function Write-OK($t) { Write-Host "  [OK] $t" -ForegroundColor Green }
 function Write-Err($t) { Write-Host "  [!!] $t" -ForegroundColor Red }
@@ -235,4 +236,31 @@ exit $LASTEXITCODE
     if ((Read-FileValue $ps1Path) -ne $ps1.Trim()) { Set-Content $ps1Path $ps1 -Encoding UTF8; $changed = $true }
     if ((Read-FileValue $cmdPath) -ne $cmd.Trim()) { Set-Content $cmdPath $cmd -Encoding ASCII; $changed = $true }
     return $changed
+}
+
+# cac-claude.exe: native launcher for SDK hosts (t3code etc.) that cannot spawn claude.cmd.
+# Compiled from scripts/launcher/*.cs with the csc.exe that ships with .NET Framework 4, and
+# rebuilt only when the sources change. Returns built | current | nocsc | failed | locked | missing.
+function Build-Launcher {
+    $srcDir = Join-Path $LIB_DIR "launcher"
+    $files = @(Get-ChildItem $srcDir -Filter *.cs -ErrorAction SilentlyContinue | Sort-Object Name)
+    if ($files.Count -eq 0) { return "missing" }
+    $hash = ($files | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash }) -join ""
+    $binDir = Join-Path $CAC_DIR "bin"
+    New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+    $exe = Join-Path $binDir "cac-claude.exe"
+    $stamp = Join-Path $binDir "cac-claude.sha256"
+    if ((Test-Path $exe) -and (Read-FileValue $stamp) -eq $hash) { return "current" }
+    $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe" }
+    if (-not (Test-Path $csc)) { return "nocsc" }
+    $tmp = Join-Path $binDir "cac-claude.new.exe"
+    try {
+        & $csc /nologo /optimize+ /target:exe /platform:anycpu "/out:$tmp" @($files.FullName) 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { return "failed" }
+    } catch { return "failed" }
+    # A host may be running the old exe; it is then locked, and the rebuild waits for the next start.
+    try { Move-Item $tmp $exe -Force } catch { Remove-Item $tmp -Force -ErrorAction SilentlyContinue; return "locked" }
+    Set-Content $stamp $hash
+    return "built"
 }

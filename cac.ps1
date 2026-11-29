@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$CAC_VERSION = "1.0.28"
+$CAC_VERSION = "1.0.29"
 $SUPPORTED_CC = "2.1.322"
 
 $scriptDir = Split-Path $MyInvocation.MyCommand.Definition -Parent
@@ -46,6 +46,7 @@ function Do-Init {
         # 已初始化：静默同步 wrapper / PATH / 补丁（cac-windows 升级后这些都可能过期，
         # 且 npm allowScripts 可能拦掉了我们的 postinstall）
         $w = Write-Wrapper
+        $l = Build-Launcher
         $p = Ensure-CacInPath
         $patched = $false
         if ((Get-CcVersion) -eq $SUPPORTED_CC -and -not (Test-Patched)) {
@@ -59,9 +60,12 @@ function Do-Init {
             }
         }
         if ($w) { Write-Host "  wrapper 已更新" -ForegroundColor DarkGray }
+        if ($l -eq "built") { Write-Host "  SDK 启动器已更新" -ForegroundColor DarkGray }
+        $lWarn = $l -in @("failed", "nocsc", "locked")
+        if ($lWarn) { Write-Host "  SDK 启动器未更新 ($l)" -ForegroundColor Yellow }
         if ($p) { Write-Host "  PATH 已更新（重开终端后生效）" -ForegroundColor Yellow }
         if ($patched) { Write-Host "  补丁已应用" -ForegroundColor Green }
-        if ($w -or $p -or $patched) { Start-Sleep -Milliseconds 1200 }
+        if ($w -or $p -or $patched -or $l -eq "built" -or $lWarn) { Start-Sleep -Milliseconds 1200 }
         return $true
     }
     Write-Host ""
@@ -93,6 +97,9 @@ function Do-Init {
     Write-OK "Claude Code: $claude"
     Write-Wrapper | Out-Null
     Write-OK "Wrapper: $(Join-Path $CAC_DIR 'bin\claude.ps1')"
+    $l = Build-Launcher
+    if ($l -in @("built", "current")) { Write-OK "SDK 启动器: $(Join-Path $CAC_DIR 'bin\cac-claude.exe')" }
+    else { Write-Warn "SDK 启动器: 未生成 ($l)，t3code 等 SDK 工具无法走 cac" }
     if (Ensure-CacInPath) { Write-OK "PATH: 已把 $(Join-Path $CAC_DIR 'bin') 加到 npm 目录之前（重开终端后生效）" }
     else { Write-OK "PATH: 已包含 $(Join-Path $CAC_DIR 'bin')" }
     if (@(Get-Process -Name claude -ErrorAction SilentlyContinue).Count -gt 0) {
@@ -196,6 +203,8 @@ function Action-Status {
     Write-Host "  代理:      $(Read-FileValue (Join-Path $ed 'proxy') '(无)')"
     Write-Host "  主机名:    $(Read-FileValue (Join-Path $ed 'hostname'))"
     Write-Host "  Claude:    $(Read-FileValue (Join-Path $CAC_DIR 'real_claude'))"
+    $launcher = Join-Path $CAC_DIR "bin\cac-claude.exe"
+    if (Test-Path $launcher) { Write-Host "  SDK 启动器: $launcher" } else { Write-Host "  SDK 启动器: (未生成)" }
     Wait-AnyKey
 }
 
